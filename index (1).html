@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>OLD LIFE</title>
+<link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--bg:#eef2f1;--card:#fff;--text:#17302e;--soft:#5d7270;--main:#0f6b63;--on:#fff;--line:#d5dfdd}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#101c1b;--card:#1a2a29;--text:#e6efee;--soft:#9bb1ae;--main:#4fc3b5;--on:#082320;--line:#2c4240}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.6 'Hind Siliguri',sans-serif}
+main{max-width:560px;margin:auto;padding:16px}
+h1{margin:8px 0;color:var(--main);font-size:2rem}
+.box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin:12px 0}
+input,textarea,button{font:inherit;border-radius:8px}
+input,textarea{width:100%;padding:10px;margin:5px 0;border:1px solid var(--line);background:var(--bg);color:var(--text)}
+button{background:var(--main);color:var(--on);border:0;padding:8px 16px;margin:4px 4px 0 0;font-weight:600}
+button.alt{background:none;color:var(--main);border:1px solid var(--line)}
+small{color:var(--soft)}
+p{white-space:pre-wrap;overflow-wrap:anywhere;margin:6px 0}
+[hidden]{display:none}
+</style>
+</head>
+<body>
+<main>
+<h1>OLD LIFE</h1>
+<div id="msg" role="status"></div>
+<section id="auth" class="box" hidden>
+  <input id="name" placeholder="আপনার নাম (নতুন অ্যাকাউন্টের জন্য)">
+  <input id="email" type="email" placeholder="ইমেইল">
+  <input id="pass" type="password" placeholder="পাসওয়ার্ড">
+  <button id="login">লগইন</button>
+  <button id="signup" class="alt">নতুন অ্যাকাউন্ট</button>
+  <button id="google" class="alt">Google দিয়ে ঢুকুন</button>
+  <p><small>অ্যাকাউন্ট খুললে আপনি মেনে নিচ্ছেন: খারাপ বা ১৮+ কনটেন্ট দিলে অ্যাকাউন্ট বন্ধ হতে পারে, আর রিপোর্ট করা কনটেন্ট অ্যাডমিন দেখবে।</small></p>
+</section>
+<section id="app" hidden>
+  <div class="box">
+    <b id="who"></b>
+    <textarea id="text" rows="3" placeholder="আপনার মনে কী আছে?"></textarea>
+    <button id="post">পোস্ট করুন</button>
+    <button id="logout" class="alt">লগআউট</button>
+  </div>
+  <div id="feed"></div>
+</section>
+</main>
+<script type="module">
+import {initializeApp} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
+import {getAuth,onAuthStateChanged,signInWithEmailAndPassword,createUserWithEmailAndPassword,signInWithPopup,GoogleAuthProvider,updateProfile,signOut} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
+import {getFirestore,collection,doc,setDoc,addDoc,updateDoc,deleteDoc,getDoc,onSnapshot,query,orderBy,limit,serverTimestamp} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+
+const app=initializeApp({
+  apiKey:"AIzaSyDBiq4VZvcyi0PCc8CR08GO9NQrOED_AEk",
+  authDomain:"old-life.firebaseapp.com",
+  projectId:"old-life",
+  storageBucket:"old-life.firebasestorage.app",
+  messagingSenderId:"55379723667",
+  appId:"1:55379723667:web:71900033d3dcfef0195466"
+});
+const auth=getAuth(app),db=getFirestore(app),$=id=>document.getElementById(id);
+let me,admin=false,stop;
+const say=t=>$("msg").textContent=t;
+const run=async f=>{say("");try{await f()}catch(e){say("হয়নি: "+(e.code||e.message))}};
+
+$("login").onclick=()=>run(()=>signInWithEmailAndPassword(auth,$("email").value.trim(),$("pass").value));
+$("signup").onclick=()=>run(async()=>{
+  const n=$("name").value.trim();
+  if(!n)return say("আগে আপনার নাম লিখুন।");
+  const {user}=await createUserWithEmailAndPassword(auth,$("email").value.trim(),$("pass").value);
+  await updateProfile(user,{displayName:n});
+  await saveUser(user);
+  $("who").textContent=n;
+});
+$("google").onclick=()=>run(()=>signInWithPopup(auth,new GoogleAuthProvider()));
+$("logout").onclick=()=>run(()=>signOut(auth));
+const saveUser=u=>setDoc(doc(db,"users",u.uid),{name:u.displayName||"ব্যবহারকারী"},{merge:true});
+
+$("post").onclick=()=>run(async()=>{
+  const text=$("text").value.trim();
+  if(!text)return say("আগে কিছু লিখুন।");
+  await addDoc(collection(db,"posts"),{uid:me.uid,name:$("who").textContent,text,time:serverTimestamp()});
+  $("text").value="";
+});
+
+function add(parent,tag,text,cls){
+  const e=document.createElement(tag);
+  e.textContent=text;
+  if(cls)e.className=cls;
+  parent.append(e);
+  return e;
+}
+
+onAuthStateChanged(auth,u=>{
+  me=u;stop?.();$("feed").textContent="";
+  $("auth").hidden=!!u;$("app").hidden=!u;
+  if(!u)return;
+  $("who").textContent=u.displayName||"ব্যবহারকারী";
+  run(async()=>{
+    if(u.displayName)await saveUser(u);
+    admin=(await getDoc(doc(db,"admins",u.uid))).exists();
+    stop?.();
+    stop=onSnapshot(query(collection(db,"posts"),orderBy("time","desc"),limit(50)),snap=>{
+      $("feed").textContent="";
+      if(snap.empty)add($("feed"),"p","এখনো কোনো পোস্ট নেই। প্রথমটা আপনিই দিন।");
+      snap.forEach(d=>{
+        const p=d.data(),box=add($("feed"),"article","","box");
+        add(box,"b",p.name);add(box,"br","");
+        add(box,"small",p.time?p.time.toDate().toLocaleString("bn-BD"):"এইমাত্র");
+        add(box,"p",p.text);
+        if(p.uid===u.uid)add(box,"button","এডিট","alt").onclick=()=>{
+          const t=prompt("পোস্ট বদলান",p.text);
+          if(t?.trim())run(()=>updateDoc(d.ref,{text:t.trim()}));
+        };
+        if(p.uid===u.uid||admin)add(box,"button","ডিলিট","alt").onclick=()=>{
+          if(confirm("পোস্টটা মুছবেন?"))run(()=>deleteDoc(d.ref));
+        };
+      });
+    },e=>say("পোস্ট আনা যায়নি: "+e.code));
+  });
+});
+</script>
+</body>
+</html>
